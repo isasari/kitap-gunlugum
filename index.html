@@ -751,6 +751,7 @@
       gap: var(--space-sm);
     }
     .inline-msg.is-error { background: var(--error-container); color: var(--error); }
+    .inline-msg.is-warning { background: var(--error-container); color: var(--error); }
     .inline-msg.is-success { background: var(--positive-container); color: var(--positive); }
     .inline-msg.is-info { background: var(--surface-container); color: var(--on-surface); }
 
@@ -907,7 +908,6 @@
           <span class="brand-sub" id="header-class-subtitle">1/D Sınıfı · İlkokul Okuma Yolculuğu</span>
         </div>
       </div>
-
       <nav class="topbar-actions" aria-label="Ana gezinme" id="topbar-actions">
         <!-- Dynamically populated by renderHeader() -->
       </nav>
@@ -951,7 +951,7 @@
       const LS_KEY = `kitapGunlugu_state_v1`;
       const EMPTY = function() {
         return {
-          settings: { className: `1/D Sınıfı`, classBookGoal: 40, studentBookGoal: 6, monthlyPageGoal: 250, daysLeft: 21 },
+          settings: { className: `1/D Sınıfı`, classBookGoal: 40, studentBookGoal: 6, daysLeft: 21 },
           students: [],
           entries: []
         };
@@ -1070,7 +1070,6 @@
       `Diğer`
     ];
 
-    const CORE_GENRES = GENRES.filter(function(genre) { return genre !== `Diğer`; });
     const LEGACY_GENRE_MAP = {
       [`Masal ve Hikâye`]: `Hikâye`,
       [`Macera`]: `Hikâye`,
@@ -1090,150 +1089,176 @@
 
     const BADGES = [
       {
-        id: `ilk-sayfa`,
-        title: `İlk Sayfa`,
-        desc: `İlk onaylı kitabını günlüğüne ekle.`,
-        icon: `sparkles`,
-        check: function(stats) { return stats.approvedCount >= 1; },
-        progressText: function(stats) { return Math.min(stats.approvedCount, 1) + ` / 1 kitap`; }
+        id: `kitap-yolcusu`,
+        title: `Kitap Yolcusu`,
+        desc: `Öğretmenin onayladığı 5, 10 ve 20 kitabı bitirerek bronz, gümüş ve altın seviyelere ulaş.`,
+        icon: `book-open`,
+        tiered: true,
+        check: function(stats) { return stats.approvedCount >= 5; },
+        progressValue: function(stats) { return Math.min(stats.approvedCount, 20); },
+        progressTarget: function() { return 20; },
+        progressText: function(stats) { return Math.min(stats.approvedCount, 20) + ` / 20 kitap · ` + getTierName(stats.approvedCount, [5, 10, 20]); }
       },
       {
-        id: `gunluk-yazari`,
-        title: `Günlük Yazarı`,
-        desc: `En az 2 kitabına düşüncelerini yazıp onay al.`,
-        icon: `pen-tool`,
-        check: function(stats) { return stats.commentedApprovedCount >= 2; },
-        progressText: function(stats) { return Math.min(stats.commentedApprovedCount, 2) + ` / 2 yorum`; }
-      },
-      {
-        id: `sayfa-seyyahi`,
-        title: `Sayfa Seyyahı`,
-        desc: `Toplamda 100 onaylı sayfaya ulaş.`,
+        id: `sayfa-yolcusu`,
+        title: `Sayfa Yolcusu`,
+        desc: `Öğretmenin onayladığı kitaplarda toplam 100, 250 ve 500 sayfaya ulaşarak bronz, gümüş ve altın seviyelere ulaş.`,
         icon: `compass`,
+        tiered: true,
         check: function(stats) { return stats.approvedPages >= 100; },
-        progressText: function(stats) { return Math.min(stats.approvedPages, 100) + ` / 100 sayfa`; }
+        progressValue: function(stats) { return Math.min(stats.approvedPages, 500); },
+        progressTarget: function() { return 500; },
+        progressText: function(stats) { return Math.min(stats.approvedPages, 500) + ` / 500 sayfa · ` + getTierName(stats.approvedPages, [100, 250, 500]); }
       },
       {
         id: `tur-kasifi`,
         title: `Tür Kaşifi`,
-        desc: `En az 3 farklı türde onaylı kitap oku.`,
+        desc: `Öğretmenin onayladığı kitaplarla 3, 5 ve 7 farklı tür keşfederek bronz, gümüş ve altın seviyelere ulaş.`,
         icon: `library`,
+        tiered: true,
         check: function(stats) { return stats.uniqueGenres >= 3; },
-        progressText: function(stats) { return Math.min(stats.uniqueGenres, 3) + ` / 3 tür`; }
+        progressValue: function(stats) { return Math.min(stats.uniqueGenres, 7); },
+        progressTarget: function() { return 7; },
+        progressText: function(stats) { return Math.min(stats.uniqueGenres, 7) + ` / 7 tür · ` + getTierName(stats.uniqueGenres, [3, 5, 7]); }
       },
       {
-        id: `kitap-kurdu`,
-        title: `Sınıfın Kitap Kurdu`,
-        desc: `Bireysel dönem okuma hedefini tamamla.`,
-        icon: `award`,
-        check: function(stats, goal) { return stats.approvedCount >= goal; },
-        progressText: function(stats, goal) { return Math.min(stats.approvedCount, goal) + ` / ` + goal + ` kitap`; }
-      },
-      {
-        id: `kitap-yolcusu`,
-        title: `Kitap Yolcusu`,
-        desc: `5 onaylı kitabı bitir.`,
-        icon: `book-open`,
-        check: function(stats) { return stats.approvedCount >= 5; },
-        progressText: function(stats) { return Math.min(stats.approvedCount, 5) + ` / 5 kitap`; }
-      },
-      {
-        id: `sayfa-dagcisi`,
-        title: `Sayfa Dağcısı`,
-        desc: `250 onaylı sayfaya ulaş.`,
-        icon: `mountain`,
-        check: function(stats) { return stats.approvedPages >= 250; },
-        progressText: function(stats) { return Math.min(stats.approvedPages, 250) + ` / 250 sayfa`; }
+        id: `ilk-sayfa`,
+        title: `İlk Sayfa`,
+        desc: `Öğretmenin onayladığı ilk kitabını bitir.`,
+        icon: `sparkles`,
+        check: function(stats) { return stats.approvedCount >= 1; },
+        progressValue: function(stats) { return Math.min(stats.approvedCount, 1); },
+        progressTarget: function() { return 1; },
+        progressText: function(stats) { return Math.min(stats.approvedCount, 1) + ` / 1 kitap`; }
       },
       {
         id: `duzenli-okur`,
         title: `Düzenli Okur`,
-        desc: `Üst üste 7 gün kayıt ekle.`,
+        desc: `Öğretmenin onayladığı kitapları 4 farklı haftada en az birer kez bitir; haftaların üst üste gelmesi gerekmez.`,
         icon: `calendar-check`,
-        check: function(stats) { return stats.consecutiveRecordDays >= 7; },
-        progressText: function(stats) { return Math.min(stats.consecutiveRecordDays, 7) + ` / 7 gün`; }
-      },
-      {
-        id: `kucuk-elestirmen`,
-        title: `Küçük Eleştirmen`,
-        desc: `3 onaylı kitaba yıldız verip düşünceni yaz.`,
-        icon: `message-circle`,
-        check: function(stats) { return stats.ratedAndReviewedCount >= 3; },
-        progressText: function(stats) { return Math.min(stats.ratedAndReviewedCount, 3) + ` / 3 kitap`; }
-      },
-      {
-        id: `uzun-yolcu`,
-        title: `Uzun Yolcu`,
-        desc: `40 sayfadan uzun bir kitabı bitir.`,
-        icon: `book-marked`,
-        check: function(stats) { return stats.hasLongApprovedBook; },
-        progressText: function(stats) { return stats.hasLongApprovedBook ? `Tamamlandı` : `41+ sayfalık kitap`; }
-      },
-      {
-        id: `kalem-ustasi`,
-        title: `Kalem Ustası`,
-        desc: `Düşünce yazını 100 karaktere ulaştır.`,
-        icon: `pen-line`,
-        check: function(stats) { return stats.hasLongReflection; },
-        progressText: function(stats) { return Math.min(stats.longestReflection, 100) + ` / 100 karakter`; }
+        check: function(stats) { return stats.weeksWithApprovedBooks >= 4; },
+        progressValue: function(stats) { return Math.min(stats.weeksWithApprovedBooks, 4); },
+        progressTarget: function() { return 4; },
+        progressText: function(stats) { return Math.min(stats.weeksWithApprovedBooks, 4) + ` / 4 hafta`; }
       },
       {
         id: `hizli-baslangic`,
         title: `Hızlı Başlangıç`,
-        desc: `Bir haftada 2 kitap kaydı ekle.`,
+        desc: `Aynı hafta içinde öğretmenin onayladığı 2 kitabı bitir.`,
         icon: `zap`,
-        check: function(stats) { return stats.thisWeekRecordCount >= 2; },
-        progressText: function(stats) { return Math.min(stats.thisWeekRecordCount, 2) + ` / 2 kitap`; }
+        check: function(stats) { return stats.hasTwoApprovedBooksInAWeek; },
+        progressValue: function(stats) { return stats.hasTwoApprovedBooksInAWeek ? 2 : stats.maxApprovedBooksInAWeek; },
+        progressTarget: function() { return 2; },
+        progressText: function(stats) { return Math.min(stats.maxApprovedBooksInAWeek, 2) + ` / 2 kitap (aynı hafta)`; }
+      },
+      {
+        id: `donem-hedefim`,
+        title: `Dönem Hedefim`,
+        desc: `Öğretmeninin senin için belirlediği dönem kitap hedefine ulaş.`,
+        icon: `award`,
+        check: function(stats, goals) { return stats.approvedCount >= goals.termBookGoal; },
+        progressValue: function(stats) { return stats.approvedCount; },
+        progressTarget: function(stats, goals) { return goals.termBookGoal; },
+        progressText: function(stats, goals) { return Math.min(stats.approvedCount, goals.termBookGoal) + ` / ` + goals.termBookGoal + ` kitap`; }
       },
       {
         id: `hedef-avcisi`,
         title: `Hedef Avcısı`,
-        desc: `Aylık onaylı sayfa hedefini tamamla.`,
+        desc: `Öğretmeninin senin için belirlediği aylık sayfa hedefine ulaş.`,
         icon: `target`,
-        check: function(stats) { return stats.monthlyApprovedPages >= stats.monthlyPageGoal; },
-        progressText: function(stats) { return Math.min(stats.monthlyApprovedPages, stats.monthlyPageGoal) + ` / ` + stats.monthlyPageGoal + ` sayfa`; }
+        check: function(stats, goals) { return stats.monthlyApprovedPages >= goals.monthlyPageGoal; },
+        progressValue: function(stats) { return stats.monthlyApprovedPages; },
+        progressTarget: function(stats, goals) { return goals.monthlyPageGoal; },
+        progressText: function(stats, goals) { return Math.min(stats.monthlyApprovedPages, goals.monthlyPageGoal) + ` / ` + goals.monthlyPageGoal + ` sayfa`; }
+      },
+      {
+        id: `uzun-yolcu`,
+        title: `Uzun Yolcu`,
+        desc: `Öğretmeninin belirlediği sınıf seviyesine uygun sayfa sayısına ulaşan bir kitabı bitir.`,
+        icon: `book-marked`,
+        check: function(stats, goals) { return stats.longestApprovedBookPages >= goals.longBookPageGoal; },
+        progressValue: function(stats) { return stats.longestApprovedBookPages; },
+        progressTarget: function(stats, goals) { return goals.longBookPageGoal; },
+        progressText: function(stats, goals) { return Math.min(stats.longestApprovedBookPages, goals.longBookPageGoal) + ` / ` + goals.longBookPageGoal + ` sayfa`; }
+      },
+      {
+        id: `kucuk-elestirmen`,
+        title: `Küçük Eleştirmen`,
+        desc: `Öğretmenin onayladığı 3 kitaba yıldız verip düşünceni yaz.`,
+        icon: `message-circle`,
+        check: function(stats) { return stats.ratedAndReviewedCount >= 3; },
+        progressValue: function(stats) { return Math.min(stats.ratedAndReviewedCount, 3); },
+        progressTarget: function() { return 3; },
+        progressText: function(stats) { return Math.min(stats.ratedAndReviewedCount, 3) + ` / 3 kitap`; }
+      },
+      {
+        id: `kalem-ustasi`,
+        title: `Kalem Ustası`,
+        desc: `Tek bir düşünce yazını 60 karaktere ulaştır veya çizim ya da sesli not paylaş.`,
+        icon: `pen-line`,
+        check: function(stats) { return stats.hasLongReflectionOrMedia; },
+        progressValue: function(stats) { return stats.hasLongReflectionOrMedia ? 60 : stats.longestReflection; },
+        progressTarget: function() { return 60; },
+        progressText: function(stats) { return stats.hasLongReflectionOrMedia && stats.longestReflection < 60 ? `Çizim / sesli not tamamlandı` : Math.min(stats.longestReflection, 60) + ` / 60 karakter`; }
+      },
+      {
+        id: `aileyle-oku`,
+        title: `Aileyle Oku`,
+        desc: `Kitabı bitirirken “Ailemle okudum” olarak işaretlediğin 2 kitabı tamamla.`,
+        icon: `users`,
+        check: function(stats) { return stats.familyReadCount >= 2; },
+        progressValue: function(stats) { return Math.min(stats.familyReadCount, 2); },
+        progressTarget: function() { return 2; },
+        progressText: function(stats) { return Math.min(stats.familyReadCount, 2) + ` / 2 kitap`; }
       },
       {
         id: `masal-avcisi`,
         title: `Masal Avcısı`,
-        desc: `3 onaylı masal kitabı oku.`,
+        desc: `Öğretmenin onayladığı 2 masal kitabını bitir.`,
         icon: `wand-sparkles`,
-        check: function(stats) { return stats.genreCounts[`Masal`] >= 3; },
-        progressText: function(stats) { return Math.min(stats.genreCounts[`Masal`], 3) + ` / 3 masal`; }
+        check: function(stats) { return stats.genreCounts[`Masal`] >= 2; },
+        progressValue: function(stats) { return Math.min(stats.genreCounts[`Masal`], 2); },
+        progressTarget: function() { return 2; },
+        progressText: function(stats) { return Math.min(stats.genreCounts[`Masal`], 2) + ` / 2 kitap`; }
       },
       {
         id: `bilim-meraklisi`,
         title: `Bilim Meraklısı`,
-        desc: `2 onaylı bilgilendirici kitap oku.`,
+        desc: `Öğretmenin onayladığı 2 bilgilendirici kitabı bitir.`,
         icon: `telescope`,
         check: function(stats) { return stats.genreCounts[`Bilgilendirici (bilim, doğa, uzay vb.)`] >= 2; },
+        progressValue: function(stats) { return Math.min(stats.genreCounts[`Bilgilendirici (bilim, doğa, uzay vb.)`], 2); },
+        progressTarget: function() { return 2; },
         progressText: function(stats) { return Math.min(stats.genreCounts[`Bilgilendirici (bilim, doğa, uzay vb.)`], 2) + ` / 2 kitap`; }
       },
       {
         id: `hayvan-dostu`,
         title: `Hayvan Dostu`,
-        desc: `2 onaylı hayvan hikâyesi oku.`,
+        desc: `Öğretmenin onayladığı 2 hayvan hikâyesini bitir.`,
         icon: `paw-print`,
         check: function(stats) { return stats.genreCounts[`Hayvan hikâyeleri`] >= 2; },
+        progressValue: function(stats) { return Math.min(stats.genreCounts[`Hayvan hikâyeleri`], 2); },
+        progressTarget: function() { return 2; },
         progressText: function(stats) { return Math.min(stats.genreCounts[`Hayvan hikâyeleri`], 2) + ` / 2 kitap`; }
       },
       {
         id: `siir-dinleyicisi`,
         title: `Şiir Dinleyicisi`,
-        desc: `1 onaylı şiir veya tekerleme kitabı oku.`,
+        desc: `Öğretmenin onayladığı 1 şiir veya tekerleme kitabını oku ya da bir büyüğün okumasını dinle.`,
         icon: `music-2`,
         check: function(stats) { return stats.genreCounts[`Şiir / Tekerleme`] >= 1; },
+        progressValue: function(stats) { return Math.min(stats.genreCounts[`Şiir / Tekerleme`], 1); },
+        progressTarget: function() { return 1; },
         progressText: function(stats) { return Math.min(stats.genreCounts[`Şiir / Tekerleme`], 1) + ` / 1 kitap`; }
-      },
-      {
-        id: `her-renkten-okur`,
-        title: `Her Renkten Okur`,
-        desc: `Diğer türler dışında 5 farklı türde kitap oku.`,
-        icon: `rainbow`,
-        check: function(stats) { return stats.coreUniqueGenres >= 5; },
-        progressText: function(stats) { return Math.min(stats.coreUniqueGenres, 5) + ` / 5 tür`; }
       }
     ];
+
+    function getTierName(value, thresholds) {
+      if (value >= thresholds[2]) return `Altın`;
+      if (value >= thresholds[1]) return `Gümüş`;
+      if (value >= thresholds[0]) return `Bronz`;
+      return `Kilitli`;
+    }
 
     function getDefaultSeedState() {
       return {
@@ -1241,7 +1266,6 @@
           className: `1/D Sınıfı`,
           classBookGoal: 40,
           studentBookGoal: 6,
-          monthlyPageGoal: 250,
           daysLeft: 21
         },
         students: [
@@ -1295,7 +1319,7 @@
             rating: 5,
             reflection: `Kitaptaki kedilerin şehir üzerinde uçması çok komikti ve heyecanlıydı.`,
             status: `approved`,
-            teacherNote: `100 sayfayı geçtin, tebrikler Sayfa Seyyahı!`,
+            teacherNote: `100 sayfayı geçtin, tebrikler Sayfa Yolcusu!`,
             sticker: `🏆 Sayfa Şampiyonu`,
             rejectReason: ``,
             createdAt: `2026-11-15`
@@ -1475,7 +1499,6 @@
           className: `1/D Sınıfı`,
           classBookGoal: 40,
           studentBookGoal: 6,
-          monthlyPageGoal: 250,
           daysLeft: 21
         },
         students: [],
@@ -1562,42 +1585,32 @@
       const rejected = entries.filter(function(e) { return e.status === `rejected`; });
       const approvedPages = approved.reduce(function(sum, e) { return sum + (Number(e.pages) || 0); }, 0);
       const genreSet = new Set(approved.map(function(e) { return e.genre; }).filter(function(genre) { return GENRES.indexOf(genre) !== -1; }));
-      const commentedApprovedCount = approved.filter(function(e) { return (e.reflection || ``).trim().length >= 10; }).length;
       const genreCounts = {};
       GENRES.forEach(function(genre) { genreCounts[genre] = 0; });
       approved.forEach(function(entry) {
         if (Object.prototype.hasOwnProperty.call(genreCounts, entry.genre)) genreCounts[entry.genre] += 1;
       });
       const todayKey = getLocalDateKey(new Date());
-      const todayDate = dateKeyToUtcDate(todayKey);
-      const recordDates = new Set(entries.map(function(entry) { return getEntryDateKey(entry); }).filter(Boolean));
-      const todayOrYesterday = new Date(todayDate.getTime());
-      if (!recordDates.has(todayKey)) todayOrYesterday.setUTCDate(todayOrYesterday.getUTCDate() - 1);
-      let consecutiveRecordDays = 0;
-      while (recordDates.has(formatUtcDateKey(todayOrYesterday))) {
-        consecutiveRecordDays += 1;
-        todayOrYesterday.setUTCDate(todayOrYesterday.getUTCDate() - 1);
-      }
-      const mondayOffset = (todayDate.getUTCDay() + 6) % 7;
-      const weekStart = new Date(todayDate.getTime());
-      weekStart.setUTCDate(weekStart.getUTCDate() - mondayOffset);
-      const weekStartKey = formatUtcDateKey(weekStart);
-      const thisWeekRecordCount = entries.filter(function(entry) {
-        const dateKey = getEntryDateKey(entry);
-        return dateKey && dateKey >= weekStartKey && dateKey <= todayKey;
-      }).length;
       const currentMonth = todayKey.slice(0, 7);
       const monthlyApprovedPages = approved.filter(function(entry) {
-        return getEntryDateKey(entry).slice(0, 7) === currentMonth;
+        const dateKey = getEntryDateKey(entry);
+        return dateKey && dateKey.slice(0, 7) === currentMonth;
       }).reduce(function(sum, entry) { return sum + (Number(entry.pages) || 0); }, 0);
-      const monthlyPageGoal = Math.max(1, Number(appState.settings.monthlyPageGoal) || 250);
+      const approvedBooksByWeek = {};
+      approved.forEach(function(entry) {
+        const weekKey = getEntryWeekKey(entry);
+        if (weekKey) approvedBooksByWeek[weekKey] = (approvedBooksByWeek[weekKey] || 0) + 1;
+      });
+      const weekCounts = Object.keys(approvedBooksByWeek).map(function(weekKey) { return approvedBooksByWeek[weekKey]; });
       const ratedAndReviewedCount = approved.filter(function(entry) {
         return Number(entry.rating) >= 1 && Number(entry.rating) <= 5 && (entry.reflection || ``).trim().length > 0;
       }).length;
-      const hasLongApprovedBook = approved.some(function(entry) { return Number(entry.pages) > 40; });
       const longestReflection = approved.reduce(function(longest, entry) {
         return Math.max(longest, (entry.reflection || ``).trim().length);
       }, 0);
+      const hasApprovedMedia = approved.some(function(entry) {
+        return (entry.mediaType === `image` || entry.mediaType === `audio`) && !!entry.mediaData;
+      });
       return {
         total: entries.length,
         approvedCount: approved.length,
@@ -1605,17 +1618,18 @@
         rejectedCount: rejected.length,
         approvedPages: approvedPages,
         uniqueGenres: genreSet.size,
-        coreUniqueGenres: CORE_GENRES.filter(function(genre) { return genreSet.has(genre); }).length,
         genreCounts: genreCounts,
-        commentedApprovedCount: commentedApprovedCount,
-        consecutiveRecordDays: consecutiveRecordDays,
+        weeksWithApprovedBooks: Object.keys(approvedBooksByWeek).length,
+        maxApprovedBooksInAWeek: weekCounts.length ? Math.max.apply(null, weekCounts) : 0,
+        hasTwoApprovedBooksInAWeek: weekCounts.some(function(count) { return count >= 2; }),
         ratedAndReviewedCount: ratedAndReviewedCount,
-        hasLongApprovedBook: hasLongApprovedBook,
+        longestApprovedBookPages: approved.reduce(function(longest, entry) {
+          return Math.max(longest, Number(entry.pages) || 0);
+        }, 0),
         longestReflection: longestReflection,
-        hasLongReflection: longestReflection >= 100,
-        thisWeekRecordCount: thisWeekRecordCount,
+        hasLongReflectionOrMedia: longestReflection >= 60 || hasApprovedMedia,
+        familyReadCount: approved.filter(function(entry) { return entry.familyRead === true; }).length,
         monthlyApprovedPages: monthlyApprovedPages,
-        monthlyPageGoal: monthlyPageGoal,
         approvedEntries: approved
       };
     }
@@ -1638,9 +1652,27 @@
       return /^\d{4}-\d{2}-\d{2}$/.test(dateKey) ? dateKey : ``;
     }
 
+    function getEntryWeekKey(entry) {
+      const dateKey = getEntryDateKey(entry);
+      if (!dateKey) return ``;
+      const date = dateKeyToUtcDate(dateKey);
+      date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+      return formatUtcDateKey(date);
+    }
+
+    function getStudentBadgeGoals(student) {
+      const fallbackTermGoal = Math.max(1, Number(appState.settings.studentBookGoal) || 6);
+      return {
+        termBookGoal: Math.max(1, Number(student && student.termBookGoal) || fallbackTermGoal),
+        monthlyPageGoal: Math.max(1, Number(student && student.monthlyPageGoal) || 100),
+        longBookPageGoal: Math.max(1, Number(student && student.longBookPageGoal) || 20)
+      };
+    }
+
     function normalizeAppState(state) {
       state.settings = state.settings || {};
-      state.settings.monthlyPageGoal = Math.max(1, Number(state.settings.monthlyPageGoal) || 250);
+      state.students = Array.isArray(state.students) ? state.students : [];
+      state.entries = Array.isArray(state.entries) ? state.entries : [];
       state.entries.forEach(function(entry) {
         entry.genre = LEGACY_GENRE_MAP[entry.genre] || (GENRES.indexOf(entry.genre) !== -1 ? entry.genre : `Diğer`);
       });
@@ -1649,8 +1681,9 @@
 
     function getStudentEarnedBadges(studentId) {
       const stats = getStudentStats(studentId);
-      const goal = Number(appState.settings.studentBookGoal) || 6;
-      return BADGES.filter(function(b) { return b.check(stats, goal); });
+      const student = appState.students.find(function(s) { return s.id === studentId; });
+      const goals = getStudentBadgeGoals(student);
+      return BADGES.filter(function(b) { return b.check(stats, goals); });
     }
 
     function getClassStats() {
@@ -1838,7 +1871,7 @@
           `<div class="empty-state">` +
             `<i data-lucide="book-open" aria-hidden="true"></i>` +
             `<h3 class="subhead">Henüz onaylanmış kitap yok</h3>` +
-            `<p class="muted-note">Öğrenciler kişisel bağlantılarından kitap bilgisi gönderdiğinde ve kitaplar onaylandığında en çok okunan kitaplar burada sıralanacak.</p>` +
+            `<p class="muted-note">Öğrenciler bitirdikleri kitapları gönderdiğinde ve öğretmen onayladığında en çok okunan kitaplar burada sıralanacak.</p>` +
           `</div>`;
       } else {
         topBooksHtml = `<div class="rank-list">` + stats.topBooks.slice(0, 6).map(function(book, idx) {
@@ -1914,7 +1947,7 @@
           <div class="hero-copy">
             <span class="kicker">Sınıf Okuma Yolculuğu Panosu</span>
             <h1 class="display">` + clsName + ` <em>Okuma</em> Serüveni</h1>
-            <p class="muted-note">Okuduğumuz kitapları takip ediyor, sınıf hedefimize adım adım yaklaşıyoruz. Öğrenciler kendilerine verilen kişisel bağlantılarla kitap bilgilerini gönderebilir.</p>
+            <p class="muted-note">Bitirdiğimiz kitapları takip ediyor, sınıf hedefimize adım adım yaklaşıyoruz. Öğrenciler bitirdikleri kitapları kişisel bağlantılarından gönderir.</p>
             <div class="hero-pills">
               <span class="badge"><i data-lucide="target" aria-hidden="true"></i> Hedef: ` + stats.goal + ` Kitap</span>
               <span class="badge badge-grape"><i data-lucide="calendar" aria-hidden="true"></i> ` + escapeHtml(appState.settings.daysLeft) + ` gün kaldı</span>
@@ -2019,7 +2052,8 @@
       }
 
       const stats = getStudentStats(student.id);
-      const goal = Math.max(1, Number(appState.settings.studentBookGoal) || 6);
+      const goals = getStudentBadgeGoals(student);
+      const goal = goals.termBookGoal;
       const goalPct = Math.min(100, Math.round((stats.approvedCount / goal) * 100));
       const earnedBadges = getStudentEarnedBadges(student.id);
 
@@ -2051,8 +2085,24 @@
         `</button>`;
       }).join(``);
 
-      const badgesHtml = BADGES.map(function(b) {
-        const unlocked = b.check(stats, goal);
+      const badgeRows = BADGES.map(function(b) {
+        const unlocked = b.check(stats, goals);
+        const progressValue = b.progressValue(stats, goals);
+        const progressTarget = b.progressTarget(stats, goals);
+        const progressRatio = progressValue / progressTarget;
+        const progressPct = Math.min(100, Math.round(progressRatio * 100));
+        return { badge: b, unlocked: unlocked, progressPct: progressPct, progressRatio: progressRatio };
+      }).sort(function(a, b) {
+        if (a.unlocked !== b.unlocked) return a.unlocked ? 1 : -1;
+        if (a.unlocked) return 0;
+        return b.progressRatio - a.progressRatio;
+      });
+      const badgesHtml = badgeRows.map(function(row) {
+        const b = row.badge;
+        const unlocked = row.unlocked;
+        const progressBarHtml = unlocked && !b.tiered
+          ? ``
+          : `<div class="progress-track" role="progressbar" aria-label="` + escapeHtml(b.title) + ` ilerlemesi" aria-valuemin="0" aria-valuemax="100" aria-valuenow="` + row.progressPct + `"><div class="progress-fill" style="width: ` + row.progressPct + `%;"></div></div>`;
         return `<div class="badge-card` + (unlocked ? `` : ` is-locked`) + `">` +
           `<div class="badge-icon-circle">` +
             `<i data-lucide="` + b.icon + `" aria-hidden="true"></i>` +
@@ -2060,9 +2110,11 @@
           `<div class="stack-sm" style="gap: var(--space-2xs);">` +
             `<div class="flex-row">` +
               `<strong>` + escapeHtml(b.title) + `</strong>` +
-              (unlocked ? `<span class="badge badge-positive">Kazanıldı!</span>` : `<span class="tag">` + b.progressText(stats, goal) + `</span>`) +
+              (unlocked ? `<span class="badge badge-positive">` + (b.tiered ? escapeHtml(getTierName(b.progressValue(stats, goals), b.id === `kitap-yolcusu` ? [5, 10, 20] : b.id === `sayfa-yolcusu` ? [100, 250, 500] : [3, 5, 7])) : `Kazanıldı!`) + `</span>` : ``) +
             `</div>` +
             `<span class="muted-note">` + escapeHtml(b.desc) + `</span>` +
+            `<span class="tag">` + escapeHtml(b.progressText(stats, goals)) + `</span>` +
+            progressBarHtml +
           `</div>` +
         `</div>`;
       }).join(``);
@@ -2072,7 +2124,7 @@
         libraryHtml = `<div class="empty-state">` +
           `<i data-lucide="book-heart" aria-hidden="true"></i>` +
           `<h3 class="subhead">Bu bölümde henüz kitap yok</h3>` +
-          `<p class="muted-note">Sol taraftaki formdan okuduğun kitabı günlüğüne ekleyebilirsin; öğretmenin onayladığında kitaplığın renklenecek!</p>` +
+          `<p class="muted-note">Bitirdiğin kitapları gönder; öğretmenin onayladığında kitaplığın renklenecek!</p>` +
         `</div>`;
       } else {
         libraryHtml = `<div class="card-grid">` + entries.map(function(e) {
@@ -2081,6 +2133,11 @@
           if (e.status === `rejected`) statusBadge = `<span class="badge badge-error">Düzenleme Gerekli</span>`;
 
           const starsText = `★`.repeat(Number(e.rating) || 5);
+          const mediaHtml = e.mediaType === `image` && e.mediaData
+            ? `<img src="` + escapeHtml(e.mediaData) + `" alt="` + escapeHtml(e.mediaName || `Öğrenci çizimi`) + `" style="max-width: 100%; max-height: 240px; object-fit: contain;">`
+            : e.mediaType === `audio` && e.mediaData
+              ? `<audio controls preload="none" src="` + escapeHtml(e.mediaData) + `"></audio>`
+              : ``;
           let feedbackBlock = ``;
           if (e.status === `approved` && (e.sticker || e.teacherNote)) {
             feedbackBlock = `<div class="teacher-note-box">` +
@@ -2106,6 +2163,7 @@
               `<span class="muted-note">` + escapeHtml(e.author) + ` · ` + e.pages + ` sayfa · ` + starsText + `</span>` +
             `</div>` +
             `<p class="muted-note">“ ` + escapeHtml(e.reflection) + ` ”</p>` +
+            mediaHtml +
             feedbackBlock +
           `</article>`;
         }).join(``) + `</div>`;
@@ -2119,9 +2177,9 @@
           </div>
           <article class="card">
             <div class="stack-sm" style="gap: var(--space-2xs);">
-              <span class="kicker">` + (editingEntry ? `Kaydı Düzenle` : `Yeni Sayfa`) + `</span>
-              <h2 class="section-title">` + (editingEntry ? `Kitabı Güncelle ve Gönder` : `Günlüğüne Kitap Ekle`) + `</h2>
-              <p class="muted-note">Okuduğun kitabın bilgilerini ve düşüncelerini yaz; öğretmenin onayladığında sanal kitaplığına eklensin.</p>
+              <span class="kicker">` + (editingEntry ? `Kitap Kaydını Düzenle` : `Bitirdiğin Kitap`) + `</span>
+              <h2 class="section-title">` + (editingEntry ? `Kitap Kaydını Güncelle ve Gönder` : `Bitirdiğin Kitabı Ekle`) + `</h2>
+              <p class="muted-note">Her kitap için yalnızca bitirdiğinde bir kayıt gönder. Kitap bitmeden kayıt gönderemezsin; öğretmenin onayladığında rozetlerin güncellenir.</p>
             </div>
 
             <form onsubmit="handleStudentBookSubmit(event)" class="form-grid">
@@ -2155,9 +2213,9 @@
               <div class="field field-full">
                 <div class="flex-between">
                   <label class="field-label" for="stu-book-reflection">Kitap Hakkındaki Düşüncelerim</label>
-                  <span class="kicker" id="stu-char-counter">` + (editingEntry ? editingEntry.reflection.length : 0) + ` / 500 (en az 10)</span>
+                  <span class="kicker" id="stu-char-counter">` + (editingEntry ? (editingEntry.reflection || ``).length : 0) + ` / 500</span>
                 </div>
-                <textarea id="stu-book-reflection" class="textarea-control" minlength="10" maxlength="500" required oninput="handleReflectionInput(this.value)" placeholder="Bu kitabı en çok neden sevdin? En sevdiğin karakter kimdi? Kitap bitince ne hissettin?">` + escapeHtml(editingEntry ? editingEntry.reflection : ``) + `</textarea>
+                <textarea id="stu-book-reflection" class="textarea-control" maxlength="500" oninput="handleReflectionInput(this.value)" placeholder="Bu kitabı en çok neden sevdin? En sevdiğin karakter kimdi?">` + escapeHtml(editingEntry ? editingEntry.reflection : ``) + `</textarea>
                 <div class="field-full flex-row">
                   ` + [
                     `Kitabı sevdim.`,
@@ -2169,12 +2227,28 @@
                   }).join(``) + `
                 </div>
               </div>
+              <div class="field">
+                <label class="field-label" for="stu-book-image">Çizim Ekle (isteğe bağlı, otomatik küçültülür)</label>
+                <input id="stu-book-image" class="input-control" type="file" accept="image/*">
+              </div>
+              <div class="field">
+                <label class="field-label" for="stu-book-audio">Sesli Not Ekle (isteğe bağlı, en fazla 30 KB)</label>
+                <input id="stu-book-audio" class="input-control" type="file" accept="audio/*">
+              </div>
+              <label class="field field-full flex-row">
+                <input id="stu-family-read" type="checkbox"` + (editingEntry && editingEntry.familyRead ? ` checked` : ``) + `>
+                <span class="muted-note">Bu kitabı ailemle okudum.</span>
+              </label>
+              <label class="field field-full flex-row">
+                <input id="stu-book-finished" type="checkbox"` + (editingEntry ? ` checked` : ``) + ` required>
+                <span class="muted-note">Bu kitabı bitirdim; bu kitap için tek kayıt gönderiyorum.</span>
+              </label>
               <div id="stu-form-error" class="inline-msg is-error field-full hidden" role="alert"></div>
               <div class="field-full flex-between">
                 ` + (editingEntry ? `<button type="button" class="btn btn-soft" onclick="cancelEditEntry()">Düzenlemeyi İptal Et</button>` : `<span></span>`) + `
                 <button type="submit" class="btn btn-primary">
                   <i data-lucide="send" aria-hidden="true"></i>
-                  ` + (editingEntry ? `Tekrar Onaya Gönder` : `Günlüğüme Kaydet`) + `
+                  ` + (editingEntry ? `Tekrar Onaya Gönder` : `Kitabı Onaya Gönder`) + `
                 </button>
               </div>
             </form>
@@ -2243,6 +2317,19 @@
       const pendingList = appState.entries.filter(function(e) { return e.status === `pending`; });
       const approvedList = appState.entries.filter(function(e) { return e.status === `approved`; });
       const rejectedList = appState.entries.filter(function(e) { return e.status === `rejected`; });
+      const genreBadgeRequirements = [
+        { title: `Masal Avcısı`, genre: `Masal`, goal: 2 },
+        { title: `Bilim Meraklısı`, genre: `Bilgilendirici (bilim, doğa, uzay vb.)`, goal: 2 },
+        { title: `Hayvan Dostu`, genre: `Hayvan hikâyeleri`, goal: 2 },
+        { title: `Şiir Dinleyicisi`, genre: `Şiir / Tekerleme`, goal: 1 }
+      ];
+      const genreWarningsHtml = genreBadgeRequirements.map(function(item) {
+        const count = approvedList.filter(function(entry) { return entry.genre === item.genre; }).length;
+        const enough = count >= item.goal;
+        return `<div class="inline-msg ` + (enough ? `is-success` : `is-warning`) + `"><span><strong>` +
+          escapeHtml(item.title) + `:</strong> ` + (enough ? `Onaylı kitap listesinde yeterli kitap var.` : `Uyarı: Onaylı kitap listesinde ` + count + ` / ` + item.goal + ` kitap var; tür rozeti için yeterli değil.`) +
+        `</span></div>`;
+      }).join(``);
 
       const filtered = appState.entries.filter(function(e) {
         if (uiState.approvalFilter === `all`) return true;
@@ -2272,6 +2359,11 @@
           }).join(``);
 
           const isRejecting = uiState.rejectingEntryId === e.id;
+          const mediaHtml = e.mediaType === `image` && e.mediaData
+            ? `<img src="` + escapeHtml(e.mediaData) + `" alt="` + escapeHtml(e.mediaName || `Öğrenci çizimi`) + `" style="max-width: 100%; max-height: 240px; object-fit: contain;">`
+            : e.mediaType === `audio` && e.mediaData
+              ? `<audio controls preload="none" src="` + escapeHtml(e.mediaData) + `"></audio>`
+              : ``;
 
           let actionArea = ``;
           if (e.status === `pending` || e.status === `rejected`) {
@@ -2324,7 +2416,9 @@
             `</div>` +
             `<div class="stack-sm" style="gap: var(--space-2xs);">` +
               `<h3 class="subhead">` + escapeHtml(e.title) + ` — ` + escapeHtml(e.author) + ` (` + e.pages + ` sayfa · ` + `★`.repeat(Number(e.rating) || 5) + `)</h3>` +
-              `<p class="muted-note">Öğrenci Yorumu: “ ` + escapeHtml(e.reflection) + ` ”</p>` +
+              (e.reflection ? `<p class="muted-note">Öğrenci Yorumu: “ ` + escapeHtml(e.reflection) + ` ”</p>` : ``) +
+              mediaHtml +
+              (e.familyRead ? `<span class="badge">Ailesiyle okudu</span>` : ``) +
             `</div>` +
             actionArea +
           `</article>`;
@@ -2333,9 +2427,15 @@
 
       return `
         <div class="stack-md">
+          <article class="card">
+            <div class="stack-sm">
+              <h3 class="subhead">Tür Rozeti Kontrolü</h3>
+              ` + genreWarningsHtml + `
+            </div>
+          </article>
           <div class="flex-between">
             <div class="stack-sm" style="gap: var(--space-2xs);">
-              <span class="kicker">Günlük Kayıtlarını İncele</span>
+              <span class="kicker">Bitirilen Kitapları İncele</span>
               <h2 class="section-title">Kitap Onay Modülü</h2>
             </div>
             <div class="segmented">
@@ -2373,15 +2473,21 @@
             const st = getStudentStats(s.id);
             const isEditing = uiState.editingStudentId === s.id;
             const isArmed = uiState.armedDeleteStudentId === s.id;
+            const badgeGoals = getStudentBadgeGoals(s);
 
             if (isEditing) {
               return `<tr>` +
                 `<td><input id="edit-stu-no-` + s.id + `" class="input-control" style="min-height: 36px; width: 90px;" value="` + escapeHtml(s.schoolNo) + `"></td>` +
-                `<td><input id="edit-stu-name-` + s.id + `" class="input-control" style="min-height: 36px;" value="` + escapeHtml(s.name) + `"></td>` +
+                `<td><div class="stack-sm">` +
+                  `<input id="edit-stu-name-` + s.id + `" class="input-control" style="min-height: 36px;" value="` + escapeHtml(s.name) + `">` +
+                  `<label class="muted-note">Dönem kitap hedefi<input id="edit-stu-term-goal-` + s.id + `" class="input-control" type="number" min="1" max="2000" value="` + badgeGoals.termBookGoal + `"></label>` +
+                  `<label class="muted-note">Aylık sayfa hedefi<input id="edit-stu-monthly-goal-` + s.id + `" class="input-control" type="number" min="1" max="10000" value="` + badgeGoals.monthlyPageGoal + `"></label>` +
+                  `<label class="muted-note">Uzun kitap eşiği (sayfa)<input id="edit-stu-long-book-goal-` + s.id + `" class="input-control" type="number" min="1" max="999" value="` + badgeGoals.longBookPageGoal + `"></label>` +
+                `</div></td>` +
                 `<td><span class="badge">#` + escapeHtml(s.pin) + `</span></td>` +
                 `<td>` + st.approvedCount + ` kitap / ` + st.approvedPages + ` s.</td>` +
                 `<td><div class="flex-row">` +
-                  `<button type="button" class="btn btn-positive btn-sm" onclick="saveStudentEdit('` + s.id + `')">Kaydet</button>` +
+                  `                  <button type="button" class="btn btn-positive btn-sm" onclick="saveStudentEdit('` + s.id + `')">Kaydet</button>` +
                   `<button type="button" class="btn btn-soft btn-sm" onclick="cancelStudentEdit()">İptal</button>` +
                 `</div></td>` +
               `</tr>`;
@@ -2588,15 +2694,9 @@
                   <input id="set-stu-goal" class="input-control" type="number" min="1" max="200" required value="` + s.studentBookGoal + `">
                 </div>
               </div>
-              <div class="form-grid">
-                <div class="field">
-                  <label class="field-label" for="set-monthly-page-goal">Aylık Sayfa Hedefi</label>
-                  <input id="set-monthly-page-goal" class="input-control" type="number" min="1" max="10000" required value="` + (Number(s.monthlyPageGoal) || 250) + `">
-                </div>
-                <div class="field">
-                  <label class="field-label" for="set-days-left">Kalan Gün</label>
-                  <input id="set-days-left" class="input-control" type="number" min="0" max="365" required value="` + s.daysLeft + `">
-                </div>
+              <div class="field">
+                <label class="field-label" for="set-days-left">Kalan Gün</label>
+                <input id="set-days-left" class="input-control" type="number" min="0" max="365" required value="` + s.daysLeft + `">
               </div>
               <button type="submit" class="btn btn-primary">
                 <i data-lucide="save" aria-hidden="true"></i> Ayarları Kaydet
@@ -2735,7 +2835,7 @@
 
     function updateReflectionCounter(val) {
       const el = document.getElementById(`stu-char-counter`);
-      if (el) el.textContent = val.length + ` / 500 (en az 10)`;
+      if (el) el.textContent = val.length + ` / 500`;
     }
 
     function handleReflectionInput(val) {
@@ -2758,6 +2858,53 @@
     function setStudentFilter(filter) {
       uiState.studentFilter = filter;
       renderApp();
+    }
+
+    function readEntryMedia(file) {
+      return (async function() {
+        if (!file) {
+          return null;
+        }
+        if (!/^(image|audio)\//.test(file.type)) {
+          throw new Error(`Yalnızca çizim görseli veya ses dosyası ekleyebilirsin.`);
+        }
+        let mediaBlob = file;
+        if (file.type.indexOf(`image/`) === 0 && file.size > 30 * 1024) {
+          let bitmap;
+          try {
+            bitmap = await createImageBitmap(file);
+          } catch (error) {
+            throw new Error(`Çizim görseli okunamadı. Lütfen başka bir dosya seç.`);
+          }
+          const canvas = document.createElement(`canvas`);
+          const context = canvas.getContext(`2d`);
+          if (!context) throw new Error(`Çizim görseli küçültülemedi.`);
+          let scale = Math.min(1, 1000 / Math.max(bitmap.width, bitmap.height));
+          for (let attempt = 0; attempt < 8; attempt += 1) {
+            canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+            canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+            context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            const quality = Math.max(0.25, 0.8 - attempt * 0.08);
+            const compressed = await new Promise(function(resolve) { canvas.toBlob(resolve, `image/jpeg`, quality); });
+            if (compressed && compressed.size <= 30 * 1024) {
+              mediaBlob = compressed;
+              break;
+            }
+            scale *= 0.75;
+          }
+          bitmap.close();
+          if (mediaBlob === file) throw new Error(`Çizim görseli küçültülemedi.`);
+        } else if (file.type.indexOf(`audio/`) === 0 && file.size > 30 * 1024) {
+          throw new Error(`Sesli not 30 KB'dan küçük olmalıdır.`);
+        }
+        const mediaData = await new Promise(function(resolve, reject) {
+          const reader = new FileReader();
+          reader.onload = function() { resolve(reader.result); };
+          reader.onerror = function() { reject(new Error(`Ek dosya okunamadı. Lütfen başka bir dosya seç.`)); };
+          reader.readAsDataURL(mediaBlob);
+        });
+        return { mediaType: file.type.indexOf(`image/`) === 0 ? `image` : `audio`, mediaData: mediaData, mediaName: file.name };
+      })();
     }
 
     function startEditRejectedEntry(entryId) {
@@ -2785,6 +2932,10 @@
       const genreEl = document.getElementById(`stu-book-genre`);
       const pagesEl = document.getElementById(`stu-book-pages`);
       const reflEl = document.getElementById(`stu-book-reflection`);
+      const imageEl = document.getElementById(`stu-book-image`);
+      const audioEl = document.getElementById(`stu-book-audio`);
+      const finishedEl = document.getElementById(`stu-book-finished`);
+      const familyReadEl = document.getElementById(`stu-family-read`);
       const errEl = document.getElementById(`stu-form-error`);
 
       const title = titleEl ? titleEl.value.trim() : ``;
@@ -2795,7 +2946,17 @@
       const genre = genreEl ? genreEl.value : GENRES[0];
       const pages = pagesEl ? parseInt(pagesEl.value, 10) : 0;
       const reflection = reflEl ? reflEl.value.trim() : ``;
+      const imageFile = imageEl && imageEl.files ? imageEl.files[0] : null;
+      const audioFile = audioEl && audioEl.files ? audioEl.files[0] : null;
+      const hasCurrentMedia = editingEntry && (editingEntry.mediaType === `image` || editingEntry.mediaType === `audio`) && editingEntry.mediaData;
 
+      if (!finishedEl || !finishedEl.checked) {
+        if (errEl) {
+          errEl.textContent = `Kitap bitmeden kayıt gönderemezsin.`;
+          errEl.classList.remove(`hidden`);
+        }
+        return;
+      }
       if (title.length < 2 || author.length < 2) {
         if (errEl) {
           errEl.textContent = `Lütfen kitap adını ve yazar adını eksiksiz yaz.`;
@@ -2810,9 +2971,16 @@
         }
         return;
       }
-      if (reflection.length < 10) {
+      if (!reflection && !imageFile && !audioFile && !hasCurrentMedia) {
         if (errEl) {
-          errEl.textContent = `Kitap hakkındaki düşüncelerini en az 10 karakter olarak paylaşmalısın.`;
+          errEl.textContent = `Düşüncelerini yaz veya çizim ya da sesli not ekle.`;
+          errEl.classList.remove(`hidden`);
+        }
+        return;
+      }
+      if (imageFile && audioFile) {
+        if (errEl) {
+          errEl.textContent = `Bir kitap kaydına çizim veya sesli nottan yalnızca birini ekleyebilirsin.`;
           errEl.classList.remove(`hidden`);
         }
         return;
@@ -2826,6 +2994,16 @@
       }
 
       const today = getLocalDateKey(new Date());
+      let media = null;
+      try {
+        media = await readEntryMedia(imageFile || audioFile);
+      } catch (error) {
+        if (errEl) {
+          errEl.textContent = error.message;
+          errEl.classList.remove(`hidden`);
+        }
+        return;
+      }
 
       if (uiState.editingEntryId) {
         const idx = appState.entries.findIndex(function(e) { return e.id === uiState.editingEntryId; });
@@ -2837,6 +3015,12 @@
           appState.entries[idx].rating = uiState.selectedRating;
           appState.entries[idx].reflection = reflection;
           appState.entries[idx].hazirCumle = uiState.reflectionUsesPreset;
+          appState.entries[idx].familyRead = !!(familyReadEl && familyReadEl.checked);
+          if (media) {
+            appState.entries[idx].mediaType = media.mediaType;
+            appState.entries[idx].mediaData = media.mediaData;
+            appState.entries[idx].mediaName = media.mediaName;
+          }
           appState.entries[idx].status = `pending`;
           appState.entries[idx].rejectReason = ``;
           appState.entries[idx].createdAt = today;
@@ -2853,6 +3037,10 @@
           pages: pages,
           rating: uiState.selectedRating,
           reflection: reflection,
+          familyRead: !!(familyReadEl && familyReadEl.checked),
+          mediaType: media ? media.mediaType : ``,
+          mediaData: media ? media.mediaData : ``,
+          mediaName: media ? media.mediaName : ``,
           hazirCumle: uiState.reflectionUsesPreset,
           status: `pending`,
           teacherNote: ``,
@@ -3041,11 +3229,27 @@
       if (idx === -1) return;
       const noEl = document.getElementById(`edit-stu-no-` + stuId);
       const nameEl = document.getElementById(`edit-stu-name-` + stuId);
+      const termGoalEl = document.getElementById(`edit-stu-term-goal-` + stuId);
+      const monthlyGoalEl = document.getElementById(`edit-stu-monthly-goal-` + stuId);
+      const longBookGoalEl = document.getElementById(`edit-stu-long-book-goal-` + stuId);
       const schoolNo = noEl ? noEl.value.trim() : appState.students[idx].schoolNo;
       const name = nameEl ? nameEl.value.trim() : appState.students[idx].name;
+      const termBookGoal = termGoalEl ? parseInt(termGoalEl.value, 10) : 0;
+      const monthlyPageGoal = monthlyGoalEl ? parseInt(monthlyGoalEl.value, 10) : 0;
+      const longBookPageGoal = longBookGoalEl ? parseInt(longBookGoalEl.value, 10) : 0;
+      if (!schoolNo || !name ||
+          !Number.isFinite(termBookGoal) || termBookGoal < 1 || termBookGoal > 2000 ||
+          !Number.isFinite(monthlyPageGoal) || monthlyPageGoal < 1 || monthlyPageGoal > 10000 ||
+          !Number.isFinite(longBookPageGoal) || longBookPageGoal < 1 || longBookPageGoal > 999) {
+        showToast(`Öğrenci bilgileri ve üç hedef de geçerli olmalıdır.`);
+        return;
+      }
       if (schoolNo && name) {
         appState.students[idx].schoolNo = schoolNo;
         appState.students[idx].name = name;
+        appState.students[idx].termBookGoal = termBookGoal;
+        appState.students[idx].monthlyPageGoal = monthlyPageGoal;
+        appState.students[idx].longBookPageGoal = longBookPageGoal;
       }
       uiState.editingStudentId = null;
       await persistState();
@@ -3085,7 +3289,7 @@
             `<span class="badge">` + escapeHtml(appState.settings.className) + ` · Okul No: ` + escapeHtml(student.schoolNo) + `</span>` +
             `<h3 class="section-title">` + escapeHtml(student.name) + `</h3>` +
             `<div class="qr-svg-wrap">` + buildQrSvg(link) + `</div>` +
-            `<div class="badge badge-grape" style="font-size: 1rem;">Günlük PIN: #` + escapeHtml(student.pin) + `</div>` +
+            `<div class="badge badge-grape" style="font-size: 1rem;">Öğrenci PIN: #` + escapeHtml(student.pin) + `</div>` +
             `<span class="muted-note" style="word-break: break-all;">Özel Bağlantı: ?pin=` + escapeHtml(student.pin) + `</span>` +
           `</div>` +
           `<div class="flex-between">` +
@@ -3197,12 +3401,10 @@
       const clsEl = document.getElementById(`set-class-name`);
       const clsGoalEl = document.getElementById(`set-class-goal`);
       const stuGoalEl = document.getElementById(`set-stu-goal`);
-      const monthlyPageGoalEl = document.getElementById(`set-monthly-page-goal`);
       const daysEl = document.getElementById(`set-days-left`);
       if (clsEl && clsEl.value.trim()) appState.settings.className = clsEl.value.trim();
       if (clsGoalEl) appState.settings.classBookGoal = Math.max(1, parseInt(clsGoalEl.value, 10) || 40);
       if (stuGoalEl) appState.settings.studentBookGoal = Math.max(1, parseInt(stuGoalEl.value, 10) || 6);
-      if (monthlyPageGoalEl) appState.settings.monthlyPageGoal = Math.max(1, parseInt(monthlyPageGoalEl.value, 10) || 250);
       if (daysEl) appState.settings.daysLeft = Math.max(0, parseInt(daysEl.value, 10) || 0);
 
       await persistState();
