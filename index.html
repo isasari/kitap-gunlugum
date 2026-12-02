@@ -6,8 +6,10 @@
   <meta name="artifact-type" content="tool">
   <meta name="design-style" content="sticker">
   <title>Kitap Günlüğüm — 1/D Sınıfı Okuma Takip ve Yönetim Uygulaması</title>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&display=swap" rel="stylesheet">
-  <script src="https://unpkg.com/lucide@1.43.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <script defer src="https://unpkg.com/lucide@1.43.0/dist/umd/lucide.min.js" onload="refreshIcons()"></script>
   <style>
     :root {
       color-scheme: light;
@@ -949,6 +951,7 @@
 
     window.notebookAppApi = (function() {
       const LS_KEY = `kitapGunlugu_state_v1`;
+      const PENDING_CHANGES_KEY = `kitapGunlugu_pending_changes_v1`;
       const EMPTY = function() {
         return {
           settings: { className: `1/D Sınıfı`, classBookGoal: 40, studentBookGoal: 6, daysLeft: 21 },
@@ -959,6 +962,8 @@
       let baseline = null;      // sunucudan en son bilinen durum
       let baselineReady = false;
       let queue = Promise.resolve();
+      let writeGeneration = 0;
+      let latestSnapshot = null;
 
       function clone(o) { return JSON.parse(JSON.stringify(o)); }
       function stable(o) { return JSON.stringify(o, Object.keys(o).sort()); }
@@ -977,15 +982,72 @@
         return { upsert: upsert, remove: remove };
       }
 
+      function getStateChanges(oldState, newState) {
+        return {
+          settings: stable(oldState.settings) !== stable(newState.settings) ? newState.settings : null,
+          students: diffList(oldState.students, newState.students),
+          entries: diffList(oldState.entries, newState.entries)
+        };
+      }
+
+      function hasChanges(changes) {
+        return !!changes.settings ||
+          changes.students.upsert.length > 0 || changes.students.remove.length > 0 ||
+          changes.entries.upsert.length > 0 || changes.entries.remove.length > 0;
+      }
+
+      function readPendingChanges() {
+        try {
+          const raw = localStorage.getItem(PENDING_CHANGES_KEY);
+          return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function storePendingChanges(changes) {
+        if (hasChanges(changes)) localStorage.setItem(PENDING_CHANGES_KEY, JSON.stringify(changes));
+        else localStorage.removeItem(PENDING_CHANGES_KEY);
+      }
+
+      function mergePendingRecordChanges(previous, next) {
+        const upserts = new Map((previous.upsert || []).map(function(record) { return [record.id, record]; }));
+        const removals = new Set(previous.remove || []);
+        (next.remove || []).forEach(function(id) {
+          upserts.delete(id);
+          removals.add(id);
+        });
+        (next.upsert || []).forEach(function(record) {
+          removals.delete(record.id);
+          upserts.set(record.id, record);
+        });
+        return { upsert: Array.from(upserts.values()), remove: Array.from(removals) };
+      }
+
+      function mergePendingChanges(previous, next) {
+        return {
+          settings: next.settings || previous.settings || null,
+          students: mergePendingRecordChanges(previous.students || {}, next.students || {}),
+          entries: mergePendingRecordChanges(previous.entries || {}, next.entries || {})
+        };
+      }
+
       async function callServer(method, body) {
         const opts = method === `POST`
           ? { method: `POST`, headers: { "Content-Type": `text/plain;charset=utf-8` }, body: JSON.stringify(body) }
           : { method: `GET` };
         const url = method === `GET` ? APPS_SCRIPT_URL + `?action=get&t=` + Date.now() : APPS_SCRIPT_URL;
-        const res = await fetch(url, opts);
-        const data = await res.json();
-        if (!data || !data.ok) throw new Error((data && data.error) || `Sunucu hatası`);
-        return data;
+        const controller = new AbortController();
+        const timeout = setTimeout(function() { controller.abort(); }, 10000);
+        opts.signal = controller.signal;
+        try {
+          const res = await fetch(url, opts);
+          const data = await res.json();
+          if (!data || !data.ok) throw new Error((data && data.error) || `Sunucu hatası`);
+          return data;
+        } finally {
+          clearTimeout(timeout);
+        }
       }
 
       return {
@@ -993,25 +1055,45 @@
           if (!APPS_SCRIPT_URL) {
             try {
               const raw = localStorage.getItem(LS_KEY);
-              if (raw) return JSON.parse(raw);
+              if (raw) {
+                baseline = JSON.parse(raw);
+                baselineReady = true;
+                return baseline;
+              }
             } catch (e) {}
             baselineReady = true;
             baseline = EMPTY();
             return EMPTY();
           }
           try {
+            const raw = localStorage.getItem(LS_KEY);
+            const cached = raw ? JSON.parse(raw) : null;
+            if (cached && cached.settings && Array.isArray(cached.students) && Array.isArray(cached.entries)) {
+              baseline = clone(cached);
+            } else {
+              baseline = EMPTY();
+            }
+          } catch (e) {
+            baseline = EMPTY();
+          }
+          try {
             const data = await callServer(`GET`);
             const st = data.state || EMPTY();
             baseline = clone(st);
             baselineReady = true;
-            try { localStorage.setItem(LS_KEY, JSON.stringify(st)); } catch (e) {}
+            try {
+              if (!localStorage.getItem(PENDING_CHANGES_KEY)) localStorage.setItem(LS_KEY, JSON.stringify(st));
+            } catch (e) {}
             return st;
           } catch (err) {
-            toast(`Google E-Tablo'ya bağlanılamadı. Sayfayı yenileyin.`);
-            baseline = EMPTY();
+            toast(`Google E-Tablo'ya bağlanılamadı. Kayıtlı veriler varsa bu cihazdan gösteriliyor.`);
             baselineReady = false;
-            return EMPTY();
+            return null;
           }
+        },
+
+        getPendingChanges: function() {
+          return readPendingChanges();
         },
 
         setAppState: function(state) {
@@ -1020,26 +1102,41 @@
             return Promise.resolve();
           }
           const snapshot = clone(state);
+          const generation = ++writeGeneration;
+          latestSnapshot = snapshot;
+          const localBaseline = baseline || EMPTY();
+          try {
+            localStorage.setItem(LS_KEY, JSON.stringify(snapshot));
+            const changes = getStateChanges(localBaseline, snapshot);
+            storePendingChanges(baselineReady ? changes : mergePendingChanges(readPendingChanges() || {}, changes));
+          } catch (err) {
+            toast(`Değişikliklerin bu cihazdaki yedeği kaydedilemedi.`);
+          }
+          if (!baselineReady) {
+            return Promise.resolve();
+          }
           queue = queue.then(async function() {
-            if (!baselineReady) {
-              toast(`Sunucuya bağlanılamadığı için kaydedilmedi. Sayfayı yenileyin.`);
+            const ops = getStateChanges(baseline, snapshot);
+            if (!hasChanges(ops)) {
+              if (generation === writeGeneration) {
+                try { localStorage.removeItem(PENDING_CHANGES_KEY); } catch (e) {}
+              }
               return;
             }
-            const ops = {
-              settings: stable(baseline.settings) !== stable(snapshot.settings) ? snapshot.settings : null,
-              students: diffList(baseline.students, snapshot.students),
-              entries: diffList(baseline.entries, snapshot.entries)
-            };
-            const nothing = !ops.settings &&
-              !ops.students.upsert.length && !ops.students.remove.length &&
-              !ops.entries.upsert.length && !ops.entries.remove.length;
-            if (nothing) return;
             try {
               await callServer(`POST`, { action: `sync`, ops: ops });
               baseline = snapshot;
-              try { localStorage.setItem(LS_KEY, JSON.stringify(snapshot)); } catch (e) {}
+              if (generation === writeGeneration) {
+                try {
+                  localStorage.setItem(LS_KEY, JSON.stringify(snapshot));
+                  localStorage.removeItem(PENDING_CHANGES_KEY);
+                } catch (e) {}
+              } else {
+                try { storePendingChanges(getStateChanges(baseline, latestSnapshot)); } catch (e) {}
+              }
             } catch (err) {
               toast(`Kaydedilemedi, internet bağlantınızı kontrol edin.`);
+              try { storePendingChanges(getStateChanges(baseline, latestSnapshot)); } catch (e) {}
             }
           });
           return queue;
@@ -1194,12 +1291,12 @@
       {
         id: `kalem-ustasi`,
         title: `Kalem Ustası`,
-        desc: `Tek bir düşünce yazını 60 karaktere ulaştır veya çizim ya da sesli not paylaş.`,
+        desc: `Tek bir kitap hakkındaki düşünce yazını 60 karaktere ulaştır.`,
         icon: `pen-line`,
-        check: function(stats) { return stats.hasLongReflectionOrMedia; },
-        progressValue: function(stats) { return stats.hasLongReflectionOrMedia ? 60 : stats.longestReflection; },
+        check: function(stats) { return stats.hasLongReflection; },
+        progressValue: function(stats) { return stats.hasLongReflection ? 60 : stats.longestReflection; },
         progressTarget: function() { return 60; },
-        progressText: function(stats) { return stats.hasLongReflectionOrMedia && stats.longestReflection < 60 ? `Çizim / sesli not tamamlandı` : Math.min(stats.longestReflection, 60) + ` / 60 karakter`; }
+        progressText: function(stats) { return Math.min(stats.longestReflection, 60) + ` / 60 karakter`; }
       },
       {
         id: `aileyle-oku`,
@@ -1507,6 +1604,7 @@
     }
 
     let appState = getDefaultSeedState();
+    let appStateRevision = 0;
     let uiState = {
       view: `home`, // 'home' | 'student' | 'teacher'
       activeStudentId: null,
@@ -1547,6 +1645,7 @@
     }
 
     async function persistState() {
+      appStateRevision += 1;
       if (window.notebookAppApi && typeof window.notebookAppApi.setAppState === `function`) {
         try {
           await window.notebookAppApi.setAppState(appState);
@@ -1608,9 +1707,6 @@
       const longestReflection = approved.reduce(function(longest, entry) {
         return Math.max(longest, (entry.reflection || ``).trim().length);
       }, 0);
-      const hasApprovedMedia = approved.some(function(entry) {
-        return (entry.mediaType === `image` || entry.mediaType === `audio`) && !!entry.mediaData;
-      });
       return {
         total: entries.length,
         approvedCount: approved.length,
@@ -1627,7 +1723,7 @@
           return Math.max(longest, Number(entry.pages) || 0);
         }, 0),
         longestReflection: longestReflection,
-        hasLongReflectionOrMedia: longestReflection >= 60 || hasApprovedMedia,
+        hasLongReflection: longestReflection >= 60,
         familyReadCount: approved.filter(function(entry) { return entry.familyRead === true; }).length,
         monthlyApprovedPages: monthlyApprovedPages,
         approvedEntries: approved
@@ -2133,11 +2229,6 @@
           if (e.status === `rejected`) statusBadge = `<span class="badge badge-error">Düzenleme Gerekli</span>`;
 
           const starsText = `★`.repeat(Number(e.rating) || 5);
-          const mediaHtml = e.mediaType === `image` && e.mediaData
-            ? `<img src="` + escapeHtml(e.mediaData) + `" alt="` + escapeHtml(e.mediaName || `Öğrenci çizimi`) + `" style="max-width: 100%; max-height: 240px; object-fit: contain;">`
-            : e.mediaType === `audio` && e.mediaData
-              ? `<audio controls preload="none" src="` + escapeHtml(e.mediaData) + `"></audio>`
-              : ``;
           let feedbackBlock = ``;
           if (e.status === `approved` && (e.sticker || e.teacherNote)) {
             feedbackBlock = `<div class="teacher-note-box">` +
@@ -2163,7 +2254,6 @@
               `<span class="muted-note">` + escapeHtml(e.author) + ` · ` + e.pages + ` sayfa · ` + starsText + `</span>` +
             `</div>` +
             `<p class="muted-note">“ ` + escapeHtml(e.reflection) + ` ”</p>` +
-            mediaHtml +
             feedbackBlock +
           `</article>`;
         }).join(``) + `</div>`;
@@ -2215,7 +2305,7 @@
                   <label class="field-label" for="stu-book-reflection">Kitap Hakkındaki Düşüncelerim</label>
                   <span class="kicker" id="stu-char-counter">` + (editingEntry ? (editingEntry.reflection || ``).length : 0) + ` / 500</span>
                 </div>
-                <textarea id="stu-book-reflection" class="textarea-control" maxlength="500" oninput="handleReflectionInput(this.value)" placeholder="Bu kitabı en çok neden sevdin? En sevdiğin karakter kimdi?">` + escapeHtml(editingEntry ? editingEntry.reflection : ``) + `</textarea>
+                <textarea id="stu-book-reflection" class="textarea-control" minlength="10" maxlength="500" required oninput="handleReflectionInput(this.value)" placeholder="Bu kitabı en çok neden sevdin? En sevdiğin karakter kimdi?">` + escapeHtml(editingEntry ? editingEntry.reflection : ``) + `</textarea>
                 <div class="field-full flex-row">
                   ` + [
                     `Kitabı sevdim.`,
@@ -2226,14 +2316,6 @@
                     return `<button type="button" class="btn btn-soft btn-sm" data-sentence="` + escapeHtml(sentence) + `" onclick="appendReflectionPreset(this.dataset.sentence)">` + escapeHtml(sentence) + `</button>`;
                   }).join(``) + `
                 </div>
-              </div>
-              <div class="field">
-                <label class="field-label" for="stu-book-image">Çizim Ekle (isteğe bağlı, otomatik küçültülür)</label>
-                <input id="stu-book-image" class="input-control" type="file" accept="image/*">
-              </div>
-              <div class="field">
-                <label class="field-label" for="stu-book-audio">Sesli Not Ekle (isteğe bağlı, en fazla 30 KB)</label>
-                <input id="stu-book-audio" class="input-control" type="file" accept="audio/*">
               </div>
               <label class="field field-full flex-row">
                 <input id="stu-family-read" type="checkbox"` + (editingEntry && editingEntry.familyRead ? ` checked` : ``) + `>
@@ -2359,12 +2441,6 @@
           }).join(``);
 
           const isRejecting = uiState.rejectingEntryId === e.id;
-          const mediaHtml = e.mediaType === `image` && e.mediaData
-            ? `<img src="` + escapeHtml(e.mediaData) + `" alt="` + escapeHtml(e.mediaName || `Öğrenci çizimi`) + `" style="max-width: 100%; max-height: 240px; object-fit: contain;">`
-            : e.mediaType === `audio` && e.mediaData
-              ? `<audio controls preload="none" src="` + escapeHtml(e.mediaData) + `"></audio>`
-              : ``;
-
           let actionArea = ``;
           if (e.status === `pending` || e.status === `rejected`) {
             actionArea = `<div class="form-grid" style="align-items: end;">` +
@@ -2417,7 +2493,6 @@
             `<div class="stack-sm" style="gap: var(--space-2xs);">` +
               `<h3 class="subhead">` + escapeHtml(e.title) + ` — ` + escapeHtml(e.author) + ` (` + e.pages + ` sayfa · ` + `★`.repeat(Number(e.rating) || 5) + `)</h3>` +
               (e.reflection ? `<p class="muted-note">Öğrenci Yorumu: “ ` + escapeHtml(e.reflection) + ` ”</p>` : ``) +
-              mediaHtml +
               (e.familyRead ? `<span class="badge">Ailesiyle okudu</span>` : ``) +
             `</div>` +
             actionArea +
@@ -2860,53 +2935,6 @@
       renderApp();
     }
 
-    function readEntryMedia(file) {
-      return (async function() {
-        if (!file) {
-          return null;
-        }
-        if (!/^(image|audio)\//.test(file.type)) {
-          throw new Error(`Yalnızca çizim görseli veya ses dosyası ekleyebilirsin.`);
-        }
-        let mediaBlob = file;
-        if (file.type.indexOf(`image/`) === 0 && file.size > 30 * 1024) {
-          let bitmap;
-          try {
-            bitmap = await createImageBitmap(file);
-          } catch (error) {
-            throw new Error(`Çizim görseli okunamadı. Lütfen başka bir dosya seç.`);
-          }
-          const canvas = document.createElement(`canvas`);
-          const context = canvas.getContext(`2d`);
-          if (!context) throw new Error(`Çizim görseli küçültülemedi.`);
-          let scale = Math.min(1, 1000 / Math.max(bitmap.width, bitmap.height));
-          for (let attempt = 0; attempt < 8; attempt += 1) {
-            canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-            canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-            context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-            const quality = Math.max(0.25, 0.8 - attempt * 0.08);
-            const compressed = await new Promise(function(resolve) { canvas.toBlob(resolve, `image/jpeg`, quality); });
-            if (compressed && compressed.size <= 30 * 1024) {
-              mediaBlob = compressed;
-              break;
-            }
-            scale *= 0.75;
-          }
-          bitmap.close();
-          if (mediaBlob === file) throw new Error(`Çizim görseli küçültülemedi.`);
-        } else if (file.type.indexOf(`audio/`) === 0 && file.size > 30 * 1024) {
-          throw new Error(`Sesli not 30 KB'dan küçük olmalıdır.`);
-        }
-        const mediaData = await new Promise(function(resolve, reject) {
-          const reader = new FileReader();
-          reader.onload = function() { resolve(reader.result); };
-          reader.onerror = function() { reject(new Error(`Ek dosya okunamadı. Lütfen başka bir dosya seç.`)); };
-          reader.readAsDataURL(mediaBlob);
-        });
-        return { mediaType: file.type.indexOf(`image/`) === 0 ? `image` : `audio`, mediaData: mediaData, mediaName: file.name };
-      })();
-    }
-
     function startEditRejectedEntry(entryId) {
       const entry = appState.entries.find(function(e) { return e.id === entryId; });
       if (!entry) return;
@@ -2932,8 +2960,6 @@
       const genreEl = document.getElementById(`stu-book-genre`);
       const pagesEl = document.getElementById(`stu-book-pages`);
       const reflEl = document.getElementById(`stu-book-reflection`);
-      const imageEl = document.getElementById(`stu-book-image`);
-      const audioEl = document.getElementById(`stu-book-audio`);
       const finishedEl = document.getElementById(`stu-book-finished`);
       const familyReadEl = document.getElementById(`stu-family-read`);
       const errEl = document.getElementById(`stu-form-error`);
@@ -2946,10 +2972,6 @@
       const genre = genreEl ? genreEl.value : GENRES[0];
       const pages = pagesEl ? parseInt(pagesEl.value, 10) : 0;
       const reflection = reflEl ? reflEl.value.trim() : ``;
-      const imageFile = imageEl && imageEl.files ? imageEl.files[0] : null;
-      const audioFile = audioEl && audioEl.files ? audioEl.files[0] : null;
-      const hasCurrentMedia = editingEntry && (editingEntry.mediaType === `image` || editingEntry.mediaType === `audio`) && editingEntry.mediaData;
-
       if (!finishedEl || !finishedEl.checked) {
         if (errEl) {
           errEl.textContent = `Kitap bitmeden kayıt gönderemezsin.`;
@@ -2971,16 +2993,9 @@
         }
         return;
       }
-      if (!reflection && !imageFile && !audioFile && !hasCurrentMedia) {
+      if (reflection.length < 10) {
         if (errEl) {
-          errEl.textContent = `Düşüncelerini yaz veya çizim ya da sesli not ekle.`;
-          errEl.classList.remove(`hidden`);
-        }
-        return;
-      }
-      if (imageFile && audioFile) {
-        if (errEl) {
-          errEl.textContent = `Bir kitap kaydına çizim veya sesli nottan yalnızca birini ekleyebilirsin.`;
+          errEl.textContent = `Kitap hakkındaki düşüncelerini en az 10 karakter olarak paylaşmalısın.`;
           errEl.classList.remove(`hidden`);
         }
         return;
@@ -2994,17 +3009,6 @@
       }
 
       const today = getLocalDateKey(new Date());
-      let media = null;
-      try {
-        media = await readEntryMedia(imageFile || audioFile);
-      } catch (error) {
-        if (errEl) {
-          errEl.textContent = error.message;
-          errEl.classList.remove(`hidden`);
-        }
-        return;
-      }
-
       if (uiState.editingEntryId) {
         const idx = appState.entries.findIndex(function(e) { return e.id === uiState.editingEntryId; });
         if (idx !== -1) {
@@ -3016,11 +3020,6 @@
           appState.entries[idx].reflection = reflection;
           appState.entries[idx].hazirCumle = uiState.reflectionUsesPreset;
           appState.entries[idx].familyRead = !!(familyReadEl && familyReadEl.checked);
-          if (media) {
-            appState.entries[idx].mediaType = media.mediaType;
-            appState.entries[idx].mediaData = media.mediaData;
-            appState.entries[idx].mediaName = media.mediaName;
-          }
           appState.entries[idx].status = `pending`;
           appState.entries[idx].rejectReason = ``;
           appState.entries[idx].createdAt = today;
@@ -3038,9 +3037,6 @@
           rating: uiState.selectedRating,
           reflection: reflection,
           familyRead: !!(familyReadEl && familyReadEl.checked),
-          mediaType: media ? media.mediaType : ``,
-          mediaData: media ? media.mediaData : ``,
-          mediaName: media ? media.mediaName : ``,
           hazirCumle: uiState.reflectionUsesPreset,
           status: `pending`,
           teacherNote: ``,
@@ -3434,54 +3430,126 @@
       renderApp();
     }
 
-    // App startup with state hydration + URL param routing
-    async function initApp() {
-      uiState.teacherAuthenticated = true;
-      appState = normalizeAppState(appState);
-      const root = document.getElementById(`app-root`);
-      if (root) root.innerHTML = `<div class="empty-state" role="status">Okuma panosu yükleniyor...</div>`;
+    function isValidAppState(state) {
+      return state && state.settings && Array.isArray(state.students) && Array.isArray(state.entries);
+    }
 
+    function mergeChangedRecords(baseRecords, currentRecords, remoteRecords) {
+      const baseById = new Map(baseRecords.map(function(record) { return [record.id, record]; }));
+      const currentById = new Map(currentRecords.map(function(record) { return [record.id, record]; }));
+      const mergedById = new Map(remoteRecords.map(function(record) { return [record.id, record]; }));
+      baseRecords.forEach(function(record) {
+        if (!currentById.has(record.id)) {
+          mergedById.delete(record.id);
+        } else if (JSON.stringify(record) !== JSON.stringify(currentById.get(record.id))) {
+          mergedById.set(record.id, currentById.get(record.id));
+        }
+      });
+      currentRecords.forEach(function(record) {
+        if (!baseById.has(record.id)) mergedById.set(record.id, record);
+      });
+      return Array.from(mergedById.values());
+    }
+
+    function mergeLocalChanges(baseState, currentState, remoteState) {
+      const settings = Object.assign({}, remoteState.settings);
+      const settingKeys = new Set(
+        Object.keys(baseState.settings).concat(Object.keys(currentState.settings))
+      );
+      settingKeys.forEach(function(key) {
+        const baseHasKey = Object.prototype.hasOwnProperty.call(baseState.settings, key);
+        const currentHasKey = Object.prototype.hasOwnProperty.call(currentState.settings, key);
+        if (baseHasKey === currentHasKey && JSON.stringify(baseState.settings[key]) === JSON.stringify(currentState.settings[key])) return;
+        if (currentHasKey) settings[key] = currentState.settings[key];
+        else delete settings[key];
+      });
+      return {
+        settings: settings,
+        students: mergeChangedRecords(baseState.students, currentState.students, remoteState.students),
+        entries: mergeChangedRecords(baseState.entries, currentState.entries, remoteState.entries)
+      };
+    }
+
+    function applyPendingRecords(records, changes) {
+      const mergedById = new Map(records.map(function(record) { return [record.id, record]; }));
+      (changes.remove || []).forEach(function(id) { mergedById.delete(id); });
+      (changes.upsert || []).forEach(function(record) { mergedById.set(record.id, record); });
+      return Array.from(mergedById.values());
+    }
+
+    function applyPendingChanges(state, changes) {
+      return {
+        settings: changes.settings || state.settings,
+        students: applyPendingRecords(state.students, changes.students || {}),
+        entries: applyPendingRecords(state.entries, changes.entries || {})
+      };
+    }
+
+    // Render cached data immediately; refresh it from the server in the background.
+    function initApp() {
+      uiState.teacherAuthenticated = true;
+      appState = normalizeAppState(getEmptyState());
       try {
         const cached = localStorage.getItem(`kitapGunlugu_state_v1`);
-        if (cached) {
-          const saved = JSON.parse(cached);
-          if (saved && saved.settings && Array.isArray(saved.students) && Array.isArray(saved.entries)) {
-            appState = normalizeAppState(saved);
-          }
-        }
+        const saved = cached ? JSON.parse(cached) : null;
+        if (isValidAppState(saved)) appState = normalizeAppState(saved);
       } catch (err) {}
 
+      const cachedState = JSON.parse(JSON.stringify(appState));
+      const pendingChanges = window.notebookAppApi && typeof window.notebookAppApi.getPendingChanges === `function`
+        ? window.notebookAppApi.getPendingChanges()
+        : null;
+      const hasPendingChanges = !!(pendingChanges && (
+        pendingChanges.settings ||
+        (pendingChanges.students && (pendingChanges.students.upsert || []).length + (pendingChanges.students.remove || []).length > 0) ||
+        (pendingChanges.entries && (pendingChanges.entries.upsert || []).length + (pendingChanges.entries.remove || []).length > 0)
+      ));
+      const revisionAtStart = appStateRevision;
       const params = new URLSearchParams(window.location.search);
       const pinParam = params.get(`pin`);
       const idParam = params.get(`id`);
-
-      if (window.notebookAppApi && typeof window.notebookAppApi.getAppState === `function`) {
-        try {
-          const saved = await window.notebookAppApi.getAppState();
-          if (saved && saved.settings && Array.isArray(saved.students) && Array.isArray(saved.entries)) {
-            appState = normalizeAppState(saved);
+      const applyInitialRoute = function() {
+        uiState.view = `home`;
+        uiState.activeStudentId = null;
+        if (pinParam || idParam) {
+          const match = pinParam
+            ? appState.students.find(function(s) { return s.pin === pinParam.trim().replace(/^#/, ``); })
+            : appState.students.find(function(s) { return s.id === idParam; });
+          if (match) {
+            uiState.view = `student`;
+            uiState.activeStudentId = match.id;
           }
-        } catch (err) {
-          // Keep default seed state on error
         }
-      }
+      };
 
-      uiState.view = `home`;
-      uiState.activeStudentId = null;
-      if (pinParam || idParam) {
-        const match = pinParam
-          ? appState.students.find(function(s) { return s.pin === pinParam.trim().replace(/^#/, ``); })
-          : appState.students.find(function(s) { return s.id === idParam; });
-        if (match) {
-          uiState.view = `student`;
-          uiState.activeStudentId = match.id;
-        }
-      }
-
+      applyInitialRoute();
+      const initialView = uiState.view;
+      const initialStudentId = uiState.activeStudentId;
       renderApp();
-
       if (window.notebookAppApi && typeof window.notebookAppApi.notifyAppReady === `function`) {
         window.notebookAppApi.notifyAppReady();
+      }
+
+      if (window.notebookAppApi && typeof window.notebookAppApi.getAppState === `function`) {
+        window.notebookAppApi.getAppState().then(function(saved) {
+          if (!isValidAppState(saved)) return;
+          const changedWhileLoading = appStateRevision !== revisionAtStart;
+          const mergeLocalState = changedWhileLoading || hasPendingChanges;
+          const remoteWithPending = hasPendingChanges ? applyPendingChanges(saved, pendingChanges) : saved;
+          appState = normalizeAppState(mergeLocalState
+            ? mergeLocalChanges(cachedState, appState, remoteWithPending)
+            : remoteWithPending);
+          const userNavigated = uiState.view !== initialView || uiState.activeStudentId !== initialStudentId;
+          if (!userNavigated) applyInitialRoute();
+          else if (uiState.activeStudentId && !appState.students.some(function(student) { return student.id === uiState.activeStudentId; })) {
+            uiState.view = `home`;
+            uiState.activeStudentId = null;
+          }
+          renderApp();
+          if (mergeLocalState) persistState();
+        }).catch(function() {
+          showToast(`Veriler yenilenemedi; kayıtlı veriler gösterilmeye devam ediyor.`);
+        });
       }
     }
 
