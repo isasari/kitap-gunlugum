@@ -2580,8 +2580,8 @@
                 `<button type="button" class="btn btn-soft btn-sm" onclick="openStudentFromTeacher('` + s.id + `')">` +
                   `<i data-lucide="external-link" aria-hidden="true"></i> Aç` +
                 `</button>` +
-                `<button type="button" class="btn btn-soft btn-sm" onclick="startStudentEdit('` + s.id + `')" aria-label="Öğrenciyi düzenle">` +
-                  `<i data-lucide="pencil" aria-hidden="true"></i>` +
+                `<button type="button" class="btn btn-soft btn-sm" onclick="startStudentEdit('` + s.id + `')">` +
+                  `<i data-lucide="target" aria-hidden="true"></i> Hedefleri düzenle` +
                 `</button>` +
                 `<button type="button" class="btn ` + (isArmed ? `btn-danger` : `btn-soft`) + ` btn-sm" onclick="deleteStudent('` + s.id + `')">` +
                   (isArmed ? `Silmeyi Onayla` : `<i data-lucide="trash-2" aria-hidden="true"></i>`) +
@@ -2643,6 +2643,7 @@
               <div class="stack-sm" style="gap: var(--space-2xs);">
                 <span class="kicker">Sınıf Mevcudu</span>
                 <h2 class="section-title">Öğrenci Listesi (` + appState.students.length + `)</h2>
+                <p class="muted-note">Öğrenciye özel rozet hedeflerini, ilgili satırdaki <strong>Hedefleri düzenle</strong> düğmesinden değiştirebilirsiniz.</p>
               </div>
               <div class="flex-row">
                 <div class="field" style="min-width: 220px;">
@@ -2765,10 +2766,11 @@
                   <input id="set-class-goal" class="input-control" type="number" min="1" max="2000" required value="` + s.classBookGoal + `">
                 </div>
                 <div class="field">
-                  <label class="field-label" for="set-stu-goal">Öğrenci Başı Hedef</label>
+                  <label class="field-label" for="set-stu-goal">Dönem Hedefi Varsayılanı</label>
                   <input id="set-stu-goal" class="input-control" type="number" min="1" max="200" required value="` + s.studentBookGoal + `">
                 </div>
               </div>
+              <p class="muted-note">Öğrenciye özel dönem, aylık sayfa ve uzun kitap rozet hedefleri, Öğrenciler sekmesindeki <strong>Hedefleri düzenle</strong> düğmesinden ayarlanır.</p>
               <div class="field">
                 <label class="field-label" for="set-days-left">Kalan Gün</label>
                 <input id="set-days-left" class="input-control" type="number" min="0" max="365" required value="` + s.daysLeft + `">
