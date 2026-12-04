@@ -1623,6 +1623,7 @@
     };
 
     let toastTimer = null;
+    let pendingStudentNavigationId = null;
 
     function escapeHtml(str) {
       return String(str == null ? `` : str)
@@ -1673,7 +1674,7 @@
     }
 
     function getStudentLink(student) {
-      const base = window.location.href.split(`?`)[0];
+      const base = window.location.href.split(/[?#]/)[0];
       return base + `?pin=` + encodeURIComponent(student.pin);
     }
 
@@ -2867,18 +2868,70 @@
     }
 
     // Navigation & Modal handlers (all hoisted function declarations)
+    function getCurrentScreenName() {
+      if (uiState.view === `student`) return `ogrenci-` + (uiState.activeStudentId || ``);
+      if (uiState.view === `teacher`) return `ogretmen-` + uiState.teacherTab;
+      return `anasayfa`;
+    }
+
+    function pushCurrentScreenState() {
+      const screenName = getCurrentScreenName();
+      if (history.state && history.state.ekran === screenName && !history.state.modal) return;
+      history.pushState({ ekran: screenName }, ``, `#` + screenName);
+    }
+
+    function restoreScreenFromHistory(state) {
+      const screenName = state && typeof state.ekran === `string` ? state.ekran : `anasayfa`;
+      const teacherTabs = [`approvals`, `students`, `reports`, `settings`];
+      const teacherTab = screenName.indexOf(`ogretmen-`) === 0
+        ? screenName.slice(`ogretmen-`.length)
+        : ``;
+      const modal = document.getElementById(`qr-card-modal`);
+      if (modal) modal.classList.add(`hidden`);
+
+      if (teacherTabs.indexOf(teacherTab) !== -1) {
+        uiState.view = `teacher`;
+        uiState.teacherTab = teacherTab;
+        uiState.activeStudentId = null;
+      } else if (screenName.indexOf(`ogrenci-`) === 0) {
+        uiState.view = `student`;
+        uiState.activeStudentId = screenName.slice(`ogrenci-`.length) || null;
+      } else {
+        uiState.view = `home`;
+        uiState.activeStudentId = null;
+      }
+
+      uiState.armedDeleteStudentId = null;
+      uiState.armedResetMode = null;
+      renderApp();
+
+      if (state && state.modal === `qr` && state.studentId) {
+        openQrModal(state.studentId, false);
+      }
+
+      if (pendingStudentNavigationId) {
+        const studentId = pendingStudentNavigationId;
+        pendingStudentNavigationId = null;
+        openStudentFromTeacher(studentId);
+      }
+    }
+
     function goToView(viewName) {
+      const previousScreen = getCurrentScreenName();
+      const previousView = uiState.view;
       uiState.view = viewName;
       uiState.armedDeleteStudentId = null;
       uiState.armedResetMode = null;
+      if ((previousView === `teacher` || viewName === `teacher`) && getCurrentScreenName() !== previousScreen) {
+        pushCurrentScreenState();
+      }
       renderApp();
     }
 
 
     function openTeacherEntry() {
       uiState.teacherAuthenticated = true;
-      uiState.view = `teacher`;
-      renderApp();
+      goToView(`teacher`);
     }
 
     function logoutTeacher() {
@@ -3057,9 +3110,11 @@
 
     // Teacher View Handlers
     function setTeacherTab(tab) {
+      const previousScreen = getCurrentScreenName();
       uiState.teacherTab = tab;
       uiState.armedDeleteStudentId = null;
       uiState.armedResetMode = null;
+      if (getCurrentScreenName() !== previousScreen) pushCurrentScreenState();
       renderApp();
     }
 
@@ -3270,12 +3325,17 @@
     }
 
     function openStudentFromTeacher(stuId) {
+      const previousScreen = getCurrentScreenName();
+      const previousView = uiState.view;
       uiState.activeStudentId = stuId;
       uiState.view = `student`;
+      uiState.armedDeleteStudentId = null;
+      uiState.armedResetMode = null;
+      if (previousView === `teacher` && getCurrentScreenName() !== previousScreen) pushCurrentScreenState();
       renderApp();
     }
 
-    function openQrModal(stuId) {
+    function openQrModal(stuId, addHistoryEntry) {
       const student = appState.students.find(function(s) { return s.id === stuId; });
       if (!student) return;
       const modal = document.getElementById(`qr-card-modal`);
@@ -3294,18 +3354,41 @@
             `<button type="button" class="btn btn-soft" onclick="copyTextValue('` + escapeHtml(link).replace(/'/g, `\\'`) + `', 'Öğrenci bağlantısı kopyalandı!')">` +
               `<i data-lucide="copy" aria-hidden="true"></i> Bağlantıyı Kopyala` +
             `</button>` +
-            `<button type="button" class="btn btn-primary" onclick="closeQrModal(); openStudentFromTeacher('` + student.id + `')">` +
+            `<button type="button" class="btn btn-primary" onclick="openStudentFromQrModal('` + student.id + `')">` +
               `<i data-lucide="external-link" aria-hidden="true"></i> Öğrenci Panelini Aç` +
             `</button>` +
           `</div>`;
       }
-      if (modal) modal.classList.remove(`hidden`);
+      if (modal) {
+        const wasHidden = modal.classList.contains(`hidden`);
+        modal.classList.remove(`hidden`);
+        if (wasHidden && addHistoryEntry !== false) {
+          const screenName = getCurrentScreenName();
+          history.pushState({ ekran: screenName, modal: `qr`, studentId: stuId }, ``, `#` + screenName);
+        }
+      }
       refreshIcons();
     }
 
     function closeQrModal() {
       const modal = document.getElementById(`qr-card-modal`);
-      if (modal) modal.classList.add(`hidden`);
+      if (!modal || modal.classList.contains(`hidden`)) return;
+      if (history.state && history.state.modal === `qr`) {
+        history.back();
+      } else {
+        modal.classList.add(`hidden`);
+      }
+    }
+
+    function openStudentFromQrModal(stuId) {
+      const modal = document.getElementById(`qr-card-modal`);
+      if (modal && !modal.classList.contains(`hidden`) && history.state && history.state.modal === `qr`) {
+        pendingStudentNavigationId = stuId;
+        history.back();
+        return;
+      }
+      closeQrModal();
+      openStudentFromTeacher(stuId);
     }
 
     function printAllQrCards() {
@@ -3489,6 +3572,7 @@
 
     // Render cached data immediately; refresh it from the server in the background.
     function initApp() {
+      history.replaceState({ ekran: `anasayfa` }, ``, `#anasayfa`);
       uiState.teacherAuthenticated = true;
       appState = normalizeAppState(getEmptyState());
       try {
@@ -3554,6 +3638,10 @@
         });
       }
     }
+
+    window.addEventListener(`popstate`, function(event) {
+      restoreScreenFromHistory(event.state);
+    });
 
     document.addEventListener(`keydown`, function(ev) {
       if (ev.key === `Escape`) {
